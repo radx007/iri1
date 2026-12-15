@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recherche textuelle d'images</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="barre">
+    <a class="nom" href="/">Recherche textuelle d'images</a>
+    <a href="/" class="{{ 'actif' if page == 'recherche' }}">Recherche</a>
+    <a href="/index" class="{{ 'actif' if page == 'index' }}">Voir l'index</a>
+    <a href="/pages/index.html" target="_blank">Le site indexé</a>
+  </div>
+  <main>
+    {% block contenu %}{% endblock %}
+  </main>
+</body>
+</html>
