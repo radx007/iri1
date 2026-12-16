@@ -1,44 +1,50 @@
 """
-indexation.py - PHASE 1 : INDEXATION textuelle des images.
+indexation.py - PHASE 1: text-based image indexing.
 
-On lit toutes les pages HTML du dossier pages/ et, pour chaque image, on
-récupère le texte qui la décrit (cf. cours, chapitre I, §3.1 et §5.2) :
+Read every HTML page in pages/ and extract the text associated with each image:
 
-    - nom_fichier  : le nom du fichier dans <img src="..."> ("tour_eiffel.jpg")
-    - alt          : l'attribut ALT de la balise <img>
-    - legende      : le <figcaption> si l'image est dans une <figure>
-    - texte_lien   : le texte d'un lien <a href="..."> qui pointe vers une image
-    - texte_proche : le texte juste avant et juste après l'image
-    - titre_page   : le <title> de la page "support"
+    - filename      : the filename in <img src="...">
+    - alt           : the image's ALT text
+    - caption       : the <figcaption> inside a <figure>
+    - link text     : text from an <a href="..."> pointing to an image
+    - nearby text   : the text immediately before and after the image
+    - page title    : the page's <title>, used as supporting context
 
-Ensuite on construit le modèle vectoriel TF-IDF :
-    tf(t, d)  = nombre de fois que le terme t apparaît dans la description d
-    idf(t)    = log10( N / df(t) )   N = nb d'images, df = nb d'images contenant t
-    poids     = tf * idf
-Un mot présent dans toutes les images (idf = 0) ne sert à rien pour les distinguer,
-un mot rare (idf élevé) est très discriminant.
+Build a field-weighted TF-IDF vector model:
+    weighted tf = term frequency × the weight of the field where it appears
+    idf(t)       = log10(N / df(t)); N is the number of images, df is the image count
+    weight       = weighted tf × idf
+A term present in every image (idf = 0) cannot distinguish results; a rare term
+(high idf) is more discriminating.
 
-Le résultat est enregistré dans index.json.
-Lancement :  python indexation.py
+The index is saved to images.db.
+Run with: python indexation.py
 """
-import json
 import math
+import mimetypes
 import os
 from collections import Counter
 
 from bs4 import BeautifulSoup
 
+from base_donnees import FICHIER_BASE, enregistrer_index
 from texte import mots, termes
 
 DOSSIER_PAGES = os.path.join(os.path.dirname(__file__), "pages")
-FICHIER_INDEX = os.path.join(os.path.dirname(__file__), "index.json")
-
 EXTENSIONS_IMAGES = (".jpg", ".jpeg", ".png", ".gif", ".webp")
 BALISES_TEXTE = ["p", "h1", "h2", "h3", "li"]
+POIDS_CHAMPS = {
+    "alt": 4.0,
+    "legende": 4.0,
+    "nom_fichier": 2.0,
+    "texte_lien": 2.0,
+    "texte_proche": 1.0,
+    "titre_page": 0.25,
+}
 
 
 def texte_autour(element):
-    """Texte de la balise de texte juste avant + juste après l'élément."""
+    """Return text from the nearest text elements before and after an image."""
     avant = element.find_previous(BALISES_TEXTE)
     apres = element.find_next(BALISES_TEXTE)
     morceaux = [b.get_text(" ", strip=True) for b in (avant, apres) if b is not None]
@@ -46,13 +52,13 @@ def texte_autour(element):
 
 
 def nom_fichier(src):
-    """'images/tour_eiffel.jpg' -> 'tour eiffel'."""
+    """Convert an image path such as images/eiffel_tower.jpg to searchable words."""
     nom = os.path.splitext(os.path.basename(src))[0]
     return nom.replace("_", " ").replace("-", " ")
 
 
 def indexer_page(chemin):
-    """Retourne la liste des images (avec leurs champs texte) d'une page HTML."""
+    """Extract images and their text fields from one HTML page."""
     with open(chemin, encoding="utf-8") as f:
         soup = BeautifulSoup(f.read(), "html.parser")
 
@@ -60,7 +66,7 @@ def indexer_page(chemin):
     page = os.path.basename(chemin)
     images = []
 
-    # 1) Les balises <img src="..." alt="...">
+    # 1) Images displayed with <img src="..." alt="...">.
     for img in soup.find_all("img"):
         src = img.get("src", "")
         ancre = img
@@ -84,7 +90,7 @@ def indexer_page(chemin):
             },
         })
 
-    # 2) Les liens <a href="..."> qui pointent directement vers une image
+    # 2) Links that point directly to image files.
     for lien in soup.find_all("a", href=True):
         href = lien["href"]
         if not href.lower().endswith(EXTENSIONS_IMAGES):
@@ -106,40 +112,66 @@ def indexer_page(chemin):
 
 
 def construire_index():
-    # --- Étape 1 : extraire le texte de toutes les images de toutes les pages
+    # --- Step 1: extract text for images across all pages.
     images = []
     for fichier in sorted(os.listdir(DOSSIER_PAGES)):
         if fichier.endswith(".html"):
             images.extend(indexer_page(os.path.join(DOSSIER_PAGES, fichier)))
 
-    # --- Étape 2 : tf = nombre d'occurrences de chaque terme dans la description
-    formes = {}  # terme racinisé -> mot lisible (pour afficher la correction)
+    # --- Step 2: index the text and calculate field-weighted term frequencies.
+    formes = {}
+    frequences_ponderees = []
     for i, image in enumerate(images):
         image["id"] = i
         tout_le_texte = " ".join(image["champs"].values())
         image["tf"] = dict(Counter(termes(tout_le_texte)))
+        tf_pondere = Counter()
+        for champ, texte in image["champs"].items():
+            tf_champ = Counter(termes(texte))
+            for terme, frequence in tf_champ.items():
+                tf_pondere[terme] += frequence * POIDS_CHAMPS[champ]
+        frequences_ponderees.append(tf_pondere)
         for m in mots(tout_le_texte):
-            formes.setdefault(termes(m)[0], m)
+            terme = termes(m)[0]
+            formes.setdefault(terme, terme)
 
-    # --- Étape 3 : idf = log10(N / df)
+    # --- Step 3: idf = log10(N / df).
     N = len(images)
     df = Counter()
     for image in images:
-        df.update(image["tf"].keys())          # chaque terme compté 1 fois par image
+        df.update(image["tf"].keys())
     idf = {t: math.log10(N / n) for t, n in df.items()}
 
-    # --- Étape 4 : poids tf*idf et norme du vecteur (pour le cosinus)
-    for image in images:
-        image["poids"] = {t: tf * idf[t] for t, tf in image["tf"].items()}
+    # --- Step 4: calculate field-weighted TF-IDF scores and vector norms.
+    for image, tf_pondere in zip(images, frequences_ponderees):
+        image["poids"] = {t: tf * idf[t] for t, tf in tf_pondere.items()}
         image["norme"] = math.sqrt(sum(p * p for p in image["poids"].values()))
 
-    index = {"nb_images": N, "idf": idf, "formes": formes, "images": images}
-    with open(FICHIER_INDEX, "w", encoding="utf-8") as f:
-        json.dump(index, f, ensure_ascii=False, indent=2)
+    index = {
+        "nb_images": N,
+        "idf": idf,
+        "formes": formes,
+        "poids_champs": POIDS_CHAMPS,
+        "images": images,
+    }
+    assets = {}
+    dossier_racine = os.path.realpath(DOSSIER_PAGES)
+    for image in images:
+        src = image["src"]
+        chemin = os.path.realpath(os.path.join(DOSSIER_PAGES, src))
+        if os.path.commonpath((dossier_racine, chemin)) != dossier_racine:
+            raise ValueError(f"Image path is outside the pages directory: {src}")
+        if src not in assets:
+            with open(chemin, "rb") as fichier:
+                contenu = fichier.read()
+            content_type = mimetypes.guess_type(src)[0] or "application/octet-stream"
+            assets[src] = (content_type, contenu)
+
+    enregistrer_index(index, assets)
     return index
 
 
 if __name__ == "__main__":
     index = construire_index()
-    print(f"{index['nb_images']} images indexées, {len(index['idf'])} termes différents.")
-    print("Index enregistré dans", FICHIER_INDEX)
+    print(f"Indexed {index['nb_images']} images and {len(index['idf'])} unique terms.")
+    print("SQLite index saved to", FICHIER_BASE)

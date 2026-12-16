@@ -1,46 +1,50 @@
 """
-texte.py - Traitement du texte (utilisé par l'indexation ET par la recherche).
+texte.py - Text processing shared by indexing and search.
 
-Le même traitement doit être appliqué aux pages et à la requête, sinon les mots
-ne se correspondraient pas. Étapes :
-    "Les Chameaux du Désert"
-      1. minuscules + sans accents  -> "les chameaux du desert"
-      2. découpage en mots          -> ["les", "chameaux", "du", "desert"]
-      3. suppression des mots vides -> ["chameaux", "desert"]
-      4. racinisation (pluriel)     -> ["chameau", "desert"]
+Apply the same processing to pages and queries so their terms match:
+    "The Desert Camels"
+      1. lowercase and remove accents -> "the desert camels"
+      2. split into words             -> ["the", "desert", "camels"]
+      3. remove stop words            -> ["desert", "camels"]
+      4. reduce plurals               -> ["desert", "camel"]
 """
 import re
 import unicodedata
 
-# Mots vides : trop fréquents pour aider à retrouver une image
+# Common words that do not help distinguish images.
 MOTS_VIDES = {
-    "le", "la", "les", "l", "un", "une", "des", "de", "du", "d", "et", "ou", "a",
-    "au", "aux", "en", "dans", "sur", "sous", "pour", "par", "avec", "est", "sont",
-    "ce", "cette", "ces", "son", "sa", "ses", "il", "elle", "on", "qui", "que",
-    "nos", "notre", "vos", "votre", "se", "y", "ne", "pas", "voir", "jpg", "png",
+    "a", "an", "the", "and", "or", "not", "of", "to", "in", "on", "at", "by",
+    "for", "from", "with", "without", "is", "are", "was", "were", "be", "been",
+    "being", "this", "that", "these", "those", "it", "its", "as", "but", "if",
+    "then", "than", "you", "your", "we", "our", "they", "their", "he", "she",
+    "who", "what", "which", "how", "can", "could", "would", "should", "will",
+    "do", "does", "did", "jpg", "jpeg", "png", "gif", "webp",
 }
 
 
 def normaliser(texte):
-    """Met en minuscules et enlève les accents : 'Désert' -> 'desert'."""
+    """Lowercase text and remove accents."""
     texte = unicodedata.normalize("NFD", texte.lower())
     return "".join(c for c in texte if unicodedata.category(c) != "Mn")
 
 
 def raciniser(mot):
-    """Racinisation très simple : on enlève le s / x du pluriel.
-    'chameaux' -> 'chameau', 'dunes' -> 'dune'. (Les mots courts ne sont pas touchés.)"""
-    if len(mot) > 4 and mot[-1] in "sx":
+    """Apply simple English plural reduction."""
+    if len(mot) > 5 and mot.endswith("ies"):
+        return mot[:-3] + "y"
+    if len(mot) > 5 and mot.endswith(("ches", "shes", "xes", "zes", "sses")):
+        return mot[:-2]
+    if len(mot) > 4 and mot.endswith("s") and not mot.endswith(("ss", "us", "is")):
         return mot[:-1]
     return mot
 
 
 def mots(texte):
-    """Découpe un texte en mots normalisés (sans les mots vides, sans racinisation)."""
+    """Split normalized text into words and remove common stop words."""
     tous = re.findall(r"[a-z0-9]+", normaliser(texte))
     return [m for m in tous if m not in MOTS_VIDES]
 
 
 def termes(texte):
-    """Liste des termes d'indexation d'un texte (mots normalisés + racinisés)."""
+    """Return normalized, stemmed indexing terms."""
     return [raciniser(m) for m in mots(texte)]

@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 {% block contenu %}
-<h1>Contenu de l'index</h1>
-<p class="intro">{{ index.nb_images }} images, {{ index.idf|length }} termes différents. Ce que la phase d'indexation a extrait de chaque image.
-  <a href="/reindexer">Relancer l'indexation</a></p>
+<h1>Indexed Content</h1>
+<p class="intro">{{ index.nb_images }} images, {{ index.idf|length }} unique terms. This is the information extracted from each image.
+  <a href="/reindex">Rebuild the index</a></p>
 <div class="tableau">
 <table>
   <tr>
     <th>Image</th>
     {% for c, nom in noms_champs.items() %}<th>{{ nom }}</th>{% endfor %}
-    <th>Termes (tf)</th>
+    <th>Terms (TF)</th>
   </tr>
   {% for img in index.images %}
   <tr>
     <td><img src="/pages/{{ img.src }}" alt=""><br><b>{{ img.src.split('/')[-1] }}</b><br>{{ img.page }}</td>
     {% for c in noms_champs %}
-      <td>{% if img.champs[c] %}{{ img.champs[c] }}{% else %}<span class="vide-champ">(vide)</span>{% endif %}</td>
+      <td>{% if img.champs[c] %}{{ img.champs[c] }}{% else %}<span class="vide-champ">(empty)</span>{% endif %}</td>
     {% endfor %}
     <td class="termes">{% for t, n in img.tf.items() %}{{ t }}({{ n }}) {% endfor %}</td>
   </tr>

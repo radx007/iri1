@@ -1,55 +1,70 @@
 """
-app.py - Interface web du moteur de recherche textuelle (Flask).
+app.py - Flask web interface for the text-based image search engine.
 
-Lancement :  python app.py   puis ouvrir http://127.0.0.1:5000
+Run with:  python app.py, then open http://127.0.0.1:5000
 
-Pages :
-    /            recherche (modèle vectoriel ou booléen) + correction automatique
-                 + les exemples de exemples.py, cliquables
-    /index       affiche le contenu de l'index (ce qui a été extrait de chaque image)
-    /reindexer   relance l'indexation des pages HTML
+Routes:
+    /            search with vector or Boolean model and spelling suggestions
+    /index       display the information extracted for each image
+    /reindex     rebuild the index from the HTML pages
 """
-from flask import Flask, redirect, render_template, request, send_from_directory
+import os
 
-from exemples import EXEMPLES, toutes_les_requetes
-from indexation import DOSSIER_PAGES, construire_index
-from recherche import champs_trouves, charger_index, rechercher
+from flask import Flask, Response, abort, redirect, render_template, request, send_from_directory
+
+from base_donnees import charger_asset
+from indexation import DOSSIER_PAGES, EXTENSIONS_IMAGES, construire_index
+from recherche import champs_trouves, charger_index, detecter_mode, rechercher
 
 app = Flask(__name__)
 index = charger_index()
 
 NOMS_CHAMPS = {
-    "nom_fichier": "nom du fichier",
-    "alt": "attribut ALT",
-    "legende": "légende",
-    "texte_lien": "texte du lien",
-    "texte_proche": "texte proche",
-    "titre_page": "titre de la page",
+    "nom_fichier": "file name",
+    "alt": "ALT text",
+    "legende": "caption",
+    "texte_lien": "link text",
+    "texte_proche": "nearby text",
+    "titre_page": "page title",
 }
 
 
 @app.route("/")
 def accueil():
     requete = request.args.get("q", "").strip()
-    mode = request.args.get("mode", "vectoriel")
+    mode_demande = request.args.get("mode", "auto")
+    mode = (mode_demande if mode_demande in ("vector", "boolean")
+            else detecter_mode(requete))
     resultats, corrections = [], []
     if requete:
-        trouves, corrections = rechercher(requete, mode, index)
+        mode_effectif = mode if mode_demande in ("vector", "boolean") else "auto"
+        trouves, corrections = rechercher(requete, mode_effectif, index)
         for image, score, termes in trouves:
+            description_parts = [
+                image["champs"][champ].strip()
+                for champ in ("alt", "legende")
+                if image["champs"][champ].strip()
+            ]
+            description = " — ".join(description_parts)
+            if not description:
+                description = next(
+                    (image["champs"][champ].strip()
+                     for champ in ("texte_lien", "texte_proche", "nom_fichier")
+                     if image["champs"][champ].strip()),
+                    "",
+                )
             resultats.append({
                 "image": image,
                 "score": score,
-                # {'mot lisible': ['attribut ALT', ...]}
+                "description": description,
+                # {'readable term': ['ALT text', ...]}
                 "explication": {index["formes"].get(t, t): [NOMS_CHAMPS[c] for c in champs]
                                 for t, champs in champs_trouves(image, termes).items()},
             })
-    # si la requête est un des exemples, on affiche ce qu'elle démontre
-    demo = next((ex["montre"] for ex in toutes_les_requetes()
-                 if ex["q"] == requete and ex["mode"] == mode), None)
     nb_pages = len({img["page"] for img in index["images"]})
     return render_template("accueil.html", page="recherche", requete=requete, mode=mode,
-                           resultats=resultats, corrections=corrections, demo=demo,
-                           exemples=EXEMPLES, nb_images=index["nb_images"], nb_pages=nb_pages)
+                           resultats=resultats, corrections=corrections,
+                           nb_images=index["nb_images"], nb_pages=nb_pages)
 
 
 @app.route("/index")
@@ -57,7 +72,7 @@ def voir_index():
     return render_template("index.html", page="index", index=index, noms_champs=NOMS_CHAMPS)
 
 
-@app.route("/reindexer")
+@app.route("/reindex")
 def reindexer():
     global index
     index = construire_index()
@@ -66,7 +81,13 @@ def reindexer():
 
 @app.route("/pages/<path:fichier>")
 def pages(fichier):
-    """Sert les pages HTML du site et leurs images."""
+    """Serve HTML pages from disk and image assets from SQLite."""
+    if os.path.splitext(fichier)[1].lower() in EXTENSIONS_IMAGES:
+        asset = charger_asset(fichier)
+        if asset is None:
+            abort(404)
+        content_type, contenu = asset
+        return Response(contenu, mimetype=content_type)
     return send_from_directory(DOSSIER_PAGES, fichier)
 
 

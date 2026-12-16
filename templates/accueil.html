@@ -3,66 +3,51 @@
 {% macro formulaire() %}
 <form action="/" method="get">
   <div class="ligne">
-    <input type="text" name="q" value="{{ requete }}" aria-label="Mots recherchés" placeholder="plage soleil, chameau, pyramide" {{ 'autofocus' if not requete }}>
-    <button type="submit">Rechercher</button>
-  </div>
-  <div class="options">
-    <label><input type="radio" name="mode" value="vectoriel" {{ 'checked' if mode != 'booleen' }}>Modèle vectoriel</label>
-    <label><input type="radio" name="mode" value="booleen" {{ 'checked' if mode == 'booleen' }}>Modèle booléen</label>
-    <span>En booléen : ET, OU, NON en majuscules</span>
+    <input type="text" name="q" value="{{ requete }}" aria-label="Search terms" placeholder="Try “beach sunset” or “avocado AND fruit”" autofocus>
+    <button type="submit">Search</button>
   </div>
 </form>
 {% endmacro %}
 
 {% block contenu %}
-{% if not requete %}
-<div class="bande">
-  {% for f in ['dunes2', 'voilier', 'lanternes', 'cervin', 'colisee'] %}<img src="/pages/images/{{ f }}.jpg" alt="">{% endfor %}
-</div>
-<div class="bloc-recherche">
-  <h1>Recherche d'images par le texte</h1>
-  <p class="intro">{{ nb_images }} photos retrouvées grâce aux mots qui les entourent dans {{ nb_pages }} pages web.</p>
-  {{ formulaire() }}
-</div>
-
-{% for titre, liste in exemples %}
-  <h2>{{ titre }}</h2>
-  <div class="tuiles">
-  {% for ex in liste %}
-    {% set photo = ex.premier or (ex.attendu or [''])[0] %}
-    <a class="tuile" href="/?q={{ ex.q|urlencode }}&mode={{ ex.mode }}">
-      {% if photo %}<img src="/pages/images/{{ photo }}" alt="" loading="lazy">{% else %}<span class="sans-photo">aucun résultat</span>{% endif %}
-      <span><b>{{ ex.q }}</b><small>{{ ex.montre }}</small></span>
-    </a>
-  {% endfor %}
+<section class="hero-recherche">
+  <div class="bande" aria-hidden="true">
+    {% for f in ['dunes2', 'voilier', 'lanternes', 'cervin', 'colisee'] %}<img src="/pages/images/{{ f }}.jpg" alt="">{% endfor %}
   </div>
-{% endfor %}
+  <div class="bloc-recherche">
+    <span class="surtitre">ESCAPE TRAVEL · IMAGE SEARCH</span>
+    <h1>What would you like to discover?</h1>
+    <p class="intro">Search {{ nb_images }} images from {{ nb_pages }} web pages using their descriptions.</p>
+    {{ formulaire() }}
+  </div>
+</section>
 
-{% else %}
-  {{ formulaire() }}
+{% if requete %}
+  <section class="resultats" aria-live="polite">
   {% if corrections %}
-  <div class="message">Orthographe corrigée :
-    {% for tape, propose in corrections %}<s>{{ tape }}</s> devient <b>{{ propose }}</b>{{ ', ' if not loop.last }}{% endfor %}
+  <div class="message">Spelling suggestion:
+    {% for tape, propose in corrections %}<s>{{ tape }}</s> → <b>{{ propose }}</b>{{ ', ' if not loop.last }}{% endfor %}
   </div>
   {% endif %}
-  {% if demo %}<div class="message demo">{{ demo }}</div>{% endif %}
 
   {% if resultats %}
-  <div class="info">{{ resultats|length }} {{ 'photos trouvées' if resultats|length > 1 else 'photo trouvée' }}{{ ', de la plus proche à la moins proche' if mode != 'booleen' and resultats|length > 1 }}</div>
+  <div class="info"><b>{{ resultats|length }} {{ 'images found' if resultats|length != 1 else 'image found' }}</b> for “{{ requete }}”{{ ', ranked by relevance' if mode != 'boolean' and resultats|length > 1 }}</div>
   {% else %}
-  <div class="info">Aucune photo ne correspond. Essayez un autre mot ou <a href="/">un des exemples</a>.</div>
+  <div class="info">No images found for “{{ requete }}”. Try another search above.</div>
   {% endif %}
 
   <div class="mur">
   {% for r in resultats %}
     <div class="photo">
-      <a href="/pages/{{ r.image.page }}" target="_blank" title="Voir la page {{ r.image.page }}"><img src="/pages/{{ r.image.src }}" alt="{{ r.image.champs.alt }}"></a>
+      <a href="/pages/{{ r.image.page }}" target="_blank" title="View {{ r.image.page }}"><img src="/pages/{{ r.image.src }}" alt="{{ r.image.champs.alt }}"></a>
       <div class="legende">
-        <div class="titre"><span>{{ r.image.src.split('/')[-1] }}</span>{% if mode != 'booleen' %}<span class="score">{{ '%.3f'|format(r.score) }}</span>{% endif %}</div>
-        {% for mot, zones in r.explication.items() %}<div><b>{{ mot }}</b> dans {{ zones|join(', ') }}</div>{% endfor %}
+        <div class="titre"><span>{{ r.image.src.split('/')[-1] }}</span>{% if mode != 'boolean' %}<span class="score">{{ '%.3f'|format(r.score) }}</span>{% endif %}</div>
+        <p class="description">{{ r.description }}</p>
+        {% for mot, zones in r.explication.items() %}<div><b>{{ mot }}</b> found in {{ zones|join(', ') }}</div>{% endfor %}
       </div>
     </div>
   {% endfor %}
   </div>
+  </section>
 {% endif %}
 {% endblock %}

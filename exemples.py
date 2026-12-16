@@ -1,98 +1,96 @@
 """
-exemples.py - Les requêtes de démonstration.
+exemples.py - Demonstration search queries.
 
-Cette liste sert à deux choses :
-  - l'interface les affiche comme exemples cliquables (page d'accueil)
-  - tests.py les lance toutes et vérifie que le résultat est celui attendu
+The automated test suite runs each query and checks its expected results.
 
-Pour chaque requête :
-    q          : la requête tapée
-    mode       : "vectoriel" ou "booleen"
-    montre     : ce que la requête démontre (à dire à l'oral)
-    attendu    : images qui doivent apparaître dans les résultats
-    premier    : image qui doit arriver en 1re position (modèle vectoriel)
-    exclu      : images qui ne doivent PAS apparaître
-    correction : mots que la correction automatique doit proposer
-    vide       : True si la requête ne doit rien trouver
+For each query:
+    q          : the query text
+    mode       : "vector" or "boolean"
+    montre     : what the query demonstrates
+    attendu    : images expected in the results
+    premier    : image expected in first place (vector model)
+    exclu      : images that must not appear
+    correction : spelling suggestions expected
+    vide       : True if no results are expected
 """
 
 EXEMPLES = [
-    ("Modèle vectoriel (TF-IDF + cosinus)", [
-        dict(q="plage soleil", mode="vectoriel", premier="coucher_soleil.jpg",
+    ("Vector model (TF-IDF + cosine similarity)", [
+        dict(q="beach sunset", mode="vector", premier="coucher_soleil.jpg",
              attendu=["coucher_soleil.jpg", "plage.jpg", "dunes.jpg"],
-             montre="L'image qui contient les 2 mots passe devant celles qui n'en ont qu'un"),
-        dict(q="tour eiffel", mode="vectoriel", attendu=["tour_eiffel.jpg", "tour_eiffel_nuit.jpg"],
-             montre="Plusieurs mots : le score combine les poids de chaque mot"),
-        dict(q="coucher soleil", mode="vectoriel", premier="coucher_soleil.jpg",
+             montre="An image matching both terms ranks above images matching only one"),
+        dict(q="eiffel tower", mode="vector", attendu=["tour_eiffel.jpg", "tour_eiffel_nuit.jpg"],
+             montre="The score combines the weight of each query term"),
+        dict(q="sunset", mode="vector", premier="coucher_soleil.jpg",
              attendu=["coucher_soleil.jpg", "dunes.jpg"],
-             montre="Les 2 images ont les 2 mots, mais le nom de fichier en plus donne un meilleur score"),
+             montre="Several images match, but image-specific text changes their ranking"),
     ]),
-    ("Zones de texte indexées", [
-        dict(q="tortue", mode="vectoriel", premier="tortue.jpg", attendu=["tortue.jpg"],
-             montre="Attribut ALT + nom du fichier"),
-        dict(q="chameau", mode="vectoriel", attendu=["DSC_0042.jpg"],
-             montre="DSC_0042.jpg n'a pas d'ALT et un nom sans sens : trouvée grâce au texte proche"),
-        dict(q="fontaine", mode="vectoriel", attendu=["photo2.jpg"],
-             montre="photo2.jpg : pas d'ALT, nom générique, trouvée grâce au texte proche"),
-        dict(q="ouessant", mode="vectoriel", attendu=["phare.jpg"],
-             montre="Trouvée grâce à la légende <figcaption>"),
-        dict(q="illuminée", mode="vectoriel", premier="tour_eiffel_nuit.jpg",
+    ("Indexed image descriptions", [
+        dict(q="turtle", mode="vector", premier="tortue.jpg", attendu=["tortue.jpg"],
+             montre="The image is described by its ALT text and filename"),
+        dict(q="camel", mode="vector", attendu=["DSC_0042.jpg"],
+             montre="A descriptive ALT text helps identify a generically named image"),
+        dict(q="fountain", mode="vector", attendu=["photo2.jpg"],
+             montre="Nearby text and the ALT text identify the Trevi Fountain"),
+        dict(q="ouessant", mode="vector", attendu=["phare.jpg"],
+             montre="The image is found through its figure caption"),
+        dict(q="illuminated", mode="vector", premier="tour_eiffel_nuit.jpg",
              attendu=["tour_eiffel_nuit.jpg"],
-             montre="Image qui n'est pas affichée : seulement un lien <a href> vers le fichier"),
-        dict(q="marseille", mode="vectoriel",
+             montre="The image is linked from the page but is not displayed inline"),
+        dict(q="marseille", mode="vector",
              attendu=["vieux_port.jpg", "calanques.jpg", "notre_dame_garde.jpg"],
-             montre="calanques.jpg a un ALT vide : trouvée grâce au titre de la page"),
+             montre="Image descriptions and nearby text identify places in Marseille"),
     ]),
-    ("Traitement du texte", [
-        dict(q="CRÊPE", mode="vectoriel", attendu=["crepes.jpg"],
-             montre="Majuscules et accents supprimés : CRÊPE = crepe"),
-        dict(q="dromadaires", mode="vectoriel", attendu=["DSC_0042.jpg"],
-             montre="Pluriel supprimé : dromadaires -> dromadaire"),
-        dict(q="le de la", mode="vectoriel", vide=True,
-             montre="Mots vides ignorés : la requête est vide"),
+    ("Text processing", [
+        dict(q="CREPE", mode="vector", attendu=["crepes.jpg"],
+             montre="Capitalization is normalized: CREPE matches crepe"),
+        dict(q="camels", mode="vector", attendu=["DSC_0042.jpg"],
+             montre="Plural reduction maps camels to camel"),
+        dict(q="the and of", mode="vector", vide=True,
+             montre="Common stop words are ignored"),
     ]),
-    ("Correction automatique (Levenshtein)", [
-        dict(q="plgae soliel", mode="vectoriel", correction=["plage", "soleil"],
-             attendu=["coucher_soleil.jpg"], montre="2 fautes corrigées dans la même requête"),
-        dict(q="chameu", mode="vectoriel", correction=["chameau"], attendu=["DSC_0042.jpg"],
-             montre="Une lettre manquante (distance 1)"),
-        dict(q="montagen", mode="vectoriel", correction=["montagne"], attendu=["chalet.jpg"],
-             montre="Deux lettres inversées (distance 2)"),
-        dict(q="pizzza", mode="vectoriel", correction=["pizza"], attendu=["pizza.jpg"],
-             montre="Une lettre en trop (distance 1)"),
-        dict(q="avocat ET guacamol", mode="booleen", correction=["guacamole"],
+    ("English spelling suggestions", [
+        dict(q="bech sunst", mode="vector", correction=["beach", "sunset"],
+             attendu=["coucher_soleil.jpg"], montre="Two misspelled query terms can be corrected"),
+        dict(q="camell", mode="vector", correction=["camel"], attendu=["DSC_0042.jpg"],
+             montre="A missing letter is corrected"),
+        dict(q="mountan", mode="vector", correction=["mountain"], attendu=["chalet.jpg"],
+             montre="A missing letter in a longer word is corrected"),
+        dict(q="pizze", mode="vector", correction=["pizza"], attendu=["pizza.jpg"],
+             montre="A misspelled food term is corrected"),
+        dict(q="avocado AND guacamol", mode="boolean", correction=["guacamole"],
              attendu=["avocat.jpg"], exclu=["avocat_conseil.jpg"],
-             montre="La correction marche aussi en mode booléen"),
+             montre="Spelling suggestions also work with Boolean search"),
     ]),
-    ("Modèle booléen (ET / OU / NON)", [
-        dict(q="avocat ET fruit", mode="booleen", attendu=["avocat.jpg"], exclu=["avocat_conseil.jpg"],
-             montre="ET = intersection : seulement le fruit"),
-        dict(q="avocat NON tribunal", mode="booleen", attendu=["avocat.jpg"], exclu=["avocat_conseil.jpg"],
-             montre="NON = complément : on enlève l'avocat du tribunal"),
-        dict(q="plage OU montagne", mode="booleen",
+    ("Boolean model (AND / OR / NOT)", [
+        dict(q="avocado AND fruit", mode="boolean", attendu=["avocat.jpg"], exclu=["avocat_conseil.jpg"],
+             montre="AND returns images matching both terms"),
+        dict(q="avocado NOT lawyer", mode="boolean", attendu=["avocat.jpg"], exclu=["avocat_conseil.jpg"],
+             montre="NOT removes lawyer-related images from the avocado results"),
+        dict(q="beach OR mountain", mode="boolean",
              attendu=["plage.jpg", "chalet.jpg", "coucher_soleil.jpg"],
-             montre="OU = union des deux ensembles"),
-        dict(q="pyramide NON louvre", mode="booleen", attendu=["pyramide_maya.jpg"], exclu=["louvre.jpg"],
-             montre="On lève l'ambiguïté du mot pyramide"),
-        dict(q="port ET voile", mode="booleen", attendu=["crepes.jpg"],
-             montre="Seule la crêpe a les deux mots (crêperie du port + page « voile »)"),
+             montre="OR combines the result sets for both terms"),
+        dict(q="pyramid NOT louvre", mode="boolean", attendu=["pyramide_maya.jpg"], exclu=["louvre.jpg"],
+             montre="NOT removes the Louvre image from the pyramid results"),
+        dict(q="harbour AND sailing", mode="boolean", attendu=["crepes.jpg"],
+             montre="The indexed nearby text can match both terms for one image"),
     ]),
-    ("Limites du système (cours §8)", [
-        dict(q="avocat", mode="vectoriel", attendu=["avocat.jpg", "avocat_conseil.jpg"],
-             montre="Ambiguïté : le fruit et le métier"),
-        dict(q="pyramide", mode="vectoriel", attendu=["pyramide_maya.jpg", "louvre.jpg"],
-             montre="Ambiguïté : pyramide maya et pyramide du Louvre"),
-        dict(q="port du voile", mode="vectoriel", premier="vieux_port.jpg", attendu=["img001.jpg"],
-             montre="Exemple du cours : on cherche une femme voilée, on obtient d'abord un port"),
-        dict(q="portrait", mode="vectoriel", attendu=["montmartre.jpg"],
-             montre="Le texte proche ne décrit pas toujours l'image : la basilique sort pour « portrait »"),
-        dict(q="ocean", mode="vectoriel", vide=True,
-             montre="Pas de synonymes : « océan » ne trouve pas les images de « mer »"),
+    ("Search limitations", [
+        dict(q="lawyer", mode="vector", attendu=["avocat_conseil.jpg"],
+             montre="Search matches words, not broader meanings or related concepts"),
+        dict(q="pyramid", mode="vector", attendu=["pyramide_maya.jpg", "louvre.jpg"],
+             montre="The same term can describe different places"),
+        dict(q="port veil", mode="vector", attendu=["vieux_port.jpg", "img001.jpg"],
+             montre="Text matching can rank a harbour image before a veiled person"),
+        dict(q="portrait", mode="vector", attendu=["montmartre.jpg"],
+             montre="Nearby text does not always describe the image itself"),
+        dict(q="ocean", mode="vector", vide=True,
+             montre="The engine does not infer synonyms such as ocean and sea"),
     ]),
 ]
 
 
 def toutes_les_requetes():
-    """Liste à plat de tous les exemples."""
+    """Return all examples as a flat list."""
     return [ex for _, liste in EXEMPLES for ex in liste]
 
